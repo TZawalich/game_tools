@@ -1,0 +1,84 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response, Request
+from sqlalchemy import or_, select, delete
+from sqlalchemy.orm import Session
+
+from backend.auth.security import (
+    generate_session_token,
+    hash_session_token,
+    hash_password,
+    verify_password,
+)
+from backend.db import get_db
+from backend.config import settings
+from backend.models.user import User
+from backend.models.session import UserSession
+from backend.schemas.user import UserLogin, UserRegister, UserResponse
+
+from datetime import timedelta, timezone, datetime
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/login", response_model=UserResponse)
+def login(
+    body: UserLogin, response: Response, db: Annotated[Session, Depends(get_db)]
+) -> User:
+    user = db.scalar(
+        select(User).where(or_(User.email == body.login, User.username == body.login))
+    )
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid login")
+
+    token = generate_session_token()
+    user_session = UserSession(
+            user_id=user.id, 
+            token_hash=hash_session_token(token), 
+            expires_at=datetime.now(timezone.utc) 
+            + timedelta(minutes=settings.session_expire_minutes)
+            )
+    db.add(user_session)
+    db.commit()
+
+    response.set_cookie(
+        key="session_token",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=settings.session_expire_minutes * 60,
+        )
+    return user
+
+
+@router.post("/register", status_code=201, response_model=UserResponse)
+def register(body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> User:
+    existing = db.scalar(
+        select(User).where(
+            or_(User.email == body.email, User.username == body.username)
+        )
+    )
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="Email or username already taken")
+    user = User(
+        email=body.email,
+        username=body.username,
+        password_hash=hash_password(body.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, request: Request, db: Annotated[Session, Depends(get_db)]) -> None:
+    token = request.cookies.get("session_token")
+    if token is not None:
+        db.execute(
+            delete(UserSession).
+            where(UserSession.token_hash == hash_session_token(token)) 
+           )
+        db.commit()
+    response.delete_cookie("session_token")
+
