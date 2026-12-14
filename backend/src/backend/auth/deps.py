@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -31,12 +31,14 @@ def get_current_user(
     if user_session is None:
         raise not_authenticated
     
+    # clear it
     now = datetime.now(timezone.utc)
     if user_session.expires_at <= now:
         db.delete(user_session)
         db.commit()
         raise not_authenticated
 
+    # refresh
     session_lifetime = timedelta(minutes=settings.session_expire_minutes)
     if user_session.expires_at - now < session_lifetime / 2:
         user_session.expires_at = now + session_lifetime
@@ -52,3 +54,5 @@ def get_current_user(
     if user is None:
         raise not_authenticated
     return user
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

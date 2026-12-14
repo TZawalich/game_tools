@@ -14,7 +14,8 @@ from backend.db import get_db
 from backend.config import settings
 from backend.models.user import User
 from backend.models.session import UserSession
-from backend.schemas.user import UserLogin, UserRegister, UserResponse
+from backend.schemas.user import UserLogin, UserRegister, UserResponse 
+from backend.auth.deps import CurrentUser
 
 from datetime import timedelta, timezone, datetime
 
@@ -82,3 +83,7 @@ def logout(response: Response, request: Request, db: Annotated[Session, Depends(
         db.commit()
     response.delete_cookie("session_token")
 
+
+@router.get("/me", response_model=UserResponse)
+def me(user: CurrentUser) -> User:
+    return user
