@@ -23,3 +23,4 @@ class UserResponse(BaseModel):
     username: Username
     email: Annotated[EmailStr, StringConstraints(to_lower=True)]
     created_at: datetime
+    role: str

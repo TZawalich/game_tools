@@ -1,5 +1,5 @@
 from fastapi import FastAPI, APIRouter
-from backend.routers import cards, auth
+from backend.routers import cards, auth, admin
 
 app = FastAPI()
 api = APIRouter(prefix="/api")
@@ -10,4 +10,5 @@ def health():
 
 api.include_router(cards.router)
 api.include_router(auth.router)
+api.include_router(admin.router)
 app.include_router(api)
