@@ -8,13 +8,14 @@ from backend.auth.security import (
     generate_session_token,
     hash_session_token,
     hash_password,
+    set_session_cookie,
     verify_password,
 )
 from backend.db import get_db
 from backend.config import settings
 from backend.models.user import User
 from backend.models.session import UserSession
-from backend.schemas.user import UserLogin, UserRegister, UserResponse 
+from backend.schemas.user import UserLogin, UserRegister, UserResponse
 from backend.auth.deps import CurrentUser
 
 from datetime import timedelta, timezone, datetime
@@ -34,21 +35,16 @@ def login(
 
     token = generate_session_token()
     user_session = UserSession(
-            user_id=user.id, 
-            token_hash=hash_session_token(token), 
-            expires_at=datetime.now(timezone.utc) 
-            + timedelta(minutes=settings.session_expire_minutes)
-            )
+        user_id=user.id,
+        token_hash=hash_session_token(token),
+        expires_at=datetime.now(timezone.utc)
+        + timedelta(minutes=settings.session_expire_minutes),
+    )
     db.add(user_session)
     db.commit()
 
-    response.set_cookie(
-        key="session_token",
-        value=token,
-        httponly=True,
-        samesite="lax",
-        max_age=settings.session_expire_minutes * 60,
-        )
+    set_session_cookie(response, token)
+
     return user
 
 
@@ -73,13 +69,16 @@ def register(body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> Use
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response, request: Request, db: Annotated[Session, Depends(get_db)]) -> None:
+def logout(
+    response: Response, request: Request, db: Annotated[Session, Depends(get_db)]
+) -> None:
     token = request.cookies.get("session_token")
     if token is not None:
         db.execute(
-            delete(UserSession).
-            where(UserSession.token_hash == hash_session_token(token)) 
-           )
+            delete(UserSession).where(
+                UserSession.token_hash == hash_session_token(token)
+            )
+        )
         db.commit()
     response.delete_cookie("session_token")
 

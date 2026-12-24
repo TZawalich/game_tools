@@ -5,7 +5,11 @@ from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from backend.auth.security import hash_session_token, verify_password
+from backend.auth.security import (
+    hash_session_token,
+    set_session_cookie,
+    verify_password,
+)
 from backend.db import get_db
 from backend.config import settings
 from backend.models.session import UserSession
@@ -42,13 +46,8 @@ def get_current_user(
     if user_session.expires_at - now < session_lifetime / 2:
         user_session.expires_at = now + session_lifetime
         db.commit()
-        response.set_cookie(
-            key="session_token",
-            value=token,
-            httponly=True,
-            samesite="lax",
-            max_age=settings.session_expire_minutes * 60,
-        )
+        set_session_cookie(response, token)
+
     user = db.get(User, user_session.user_id)
     if user is None:
         raise not_authenticated
