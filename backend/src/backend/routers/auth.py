@@ -40,6 +40,8 @@ def login(
         expires_at=datetime.now(timezone.utc)
         + timedelta(minutes=settings.session_expire_minutes),
     )
+    # cleanup dead old expired session
+    db.execute(delete(UserSession).where(UserSession.expires_at < datetime.now(timezone.utc)))
     db.add(user_session)
     db.commit()
 
