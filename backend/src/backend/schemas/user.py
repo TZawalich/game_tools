@@ -24,3 +24,7 @@ class UserResponse(BaseModel):
     email: Annotated[EmailStr, StringConstraints(to_lower=True)]
     created_at: datetime
     role: str
+
+class PasswordReset(BaseModel):
+    token: str
+    new_password: Annotated[str, StringConstraints(min_length=8)]

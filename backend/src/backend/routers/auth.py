@@ -13,9 +13,10 @@ from backend.auth.security import (
 )
 from backend.db import get_db
 from backend.config import settings
+from backend.models.password_reset import PasswordResetToken
 from backend.models.user import User
 from backend.models.session import UserSession
-from backend.schemas.user import UserLogin, UserRegister, UserResponse
+from backend.schemas.user import PasswordReset, UserLogin, UserRegister, UserResponse
 from backend.auth.deps import CurrentUser
 
 from datetime import timedelta, timezone, datetime
@@ -88,3 +89,21 @@ def logout(
 @router.get("/me", response_model=UserResponse)
 def me(user: CurrentUser) -> User:
     return user
+
+@router.post("/reset-password", status_code=204)
+def reset_password(body: PasswordReset, db: Annotated[Session, Depends(get_db)]) -> None:
+    reset_token = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == hash_session_token(body.token)
+        )
+    )
+    if reset_token is None or reset_token.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+
+    user = db.get(User, reset_token.user_id)
+    if user is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+
+    user.password_hash = hash_password(body.new_password)
+    db.delete(reset_token)
+    db.commit()
