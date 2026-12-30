@@ -20,7 +20,7 @@ class Board(BaseModel):
 
 
 class BoardSummary(Board):
-    model_config = ConfigDict(form_attributes=True)
+    model_config = ConfigDict(from_attributes=True)
     id: int
 
 

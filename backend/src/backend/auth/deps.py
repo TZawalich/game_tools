@@ -2,13 +2,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.auth.security import (
     hash_session_token,
     set_session_cookie,
-    verify_password,
 )
 from backend.db import get_db
 from backend.config import settings
@@ -26,9 +25,7 @@ def get_current_user(
         raise not_authenticated
 
     user_session = db.scalar(
-        select(UserSession).where(
-            or_(UserSession.token_hash == hash_session_token(token))
-        )
+        select(UserSession).where(UserSession.token_hash == hash_session_token(token))
     )
 
     if user_session is None:

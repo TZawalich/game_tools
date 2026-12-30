@@ -18,6 +18,7 @@ from backend.models.user import User
 from backend.models.session import UserSession
 from backend.schemas.user import PasswordReset, UserLogin, UserRegister, UserResponse
 from backend.auth.deps import CurrentUser
+from backend.rate_limit import limiter
 
 from datetime import timedelta, timezone, datetime
 
@@ -25,8 +26,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=UserResponse)
+@limiter.limit("5/minute")
 def login(
-    body: UserLogin, response: Response, db: Annotated[Session, Depends(get_db)]
+        request: Request, body: UserLogin, response: Response, db: Annotated[Session, Depends(get_db)]
 ) -> User:
     user = db.scalar(
         select(User).where(or_(User.email == body.login, User.username == body.login))
@@ -52,7 +54,8 @@ def login(
 
 
 @router.post("/register", status_code=201, response_model=UserResponse)
-def register(body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> User:
+@limiter.limit("3/minute")
+def register(request: Request, body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> User:
     existing = db.scalar(
         select(User).where(
             or_(User.email == body.email, User.username == body.username)
@@ -72,6 +75,7 @@ def register(body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> Use
 
 
 @router.post("/logout", status_code=204)
+@limiter.limit("5/minute")
 def logout(
     response: Response, request: Request, db: Annotated[Session, Depends(get_db)]
 ) -> None:
@@ -91,7 +95,8 @@ def me(user: CurrentUser) -> User:
     return user
 
 @router.post("/reset-password", status_code=204)
-def reset_password(body: PasswordReset, db: Annotated[Session, Depends(get_db)]) -> None:
+@limiter.limit("5/minute")
+def reset_password(request: Request, body: PasswordReset, db: Annotated[Session, Depends(get_db)]) -> None:
     reset_token = db.scalar(
         select(PasswordResetToken).where(
             PasswordResetToken.token_hash == hash_session_token(body.token)
