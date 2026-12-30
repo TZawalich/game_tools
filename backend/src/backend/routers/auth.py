@@ -1,9 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Response,
+    Request,
+)
 from sqlalchemy import or_, select, delete
 from sqlalchemy.orm import Session
 
+from backend.auth.password_reset import (
+    create_password_reset_token,
+    send_password_reset_email,
+)
 from backend.auth.security import (
     generate_session_token,
     hash_session_token,
@@ -16,7 +27,13 @@ from backend.config import settings
 from backend.models.password_reset import PasswordResetToken
 from backend.models.user import User
 from backend.models.session import UserSession
-from backend.schemas.user import PasswordReset, UserLogin, UserRegister, UserResponse
+from backend.schemas.user import (
+    ForgotPassword,
+    PasswordReset,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+)
 from backend.auth.deps import CurrentUser
 from backend.rate_limit import limiter
 
@@ -28,7 +45,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", response_model=UserResponse)
 @limiter.limit("5/minute")
 def login(
-        request: Request, body: UserLogin, response: Response, db: Annotated[Session, Depends(get_db)]
+    request: Request,
+    body: UserLogin,
+    response: Response,
+    db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user = db.scalar(
         select(User).where(or_(User.email == body.login, User.username == body.login))
@@ -44,7 +64,9 @@ def login(
         + timedelta(minutes=settings.session_expire_minutes),
     )
     # cleanup dead old expired session
-    db.execute(delete(UserSession).where(UserSession.expires_at < datetime.now(timezone.utc)))
+    db.execute(
+        delete(UserSession).where(UserSession.expires_at < datetime.now(timezone.utc))
+    )
     db.add(user_session)
     db.commit()
 
@@ -55,7 +77,9 @@ def login(
 
 @router.post("/register", status_code=201, response_model=UserResponse)
 @limiter.limit("3/minute")
-def register(request: Request, body: UserRegister, db: Annotated[Session, Depends(get_db)]) -> User:
+def register(
+    request: Request, body: UserRegister, db: Annotated[Session, Depends(get_db)]
+) -> User:
     existing = db.scalar(
         select(User).where(
             or_(User.email == body.email, User.username == body.username)
@@ -94,9 +118,13 @@ def logout(
 def me(user: CurrentUser) -> User:
     return user
 
+
+# this one is to force reset a password
 @router.post("/reset-password", status_code=204)
 @limiter.limit("5/minute")
-def reset_password(request: Request, body: PasswordReset, db: Annotated[Session, Depends(get_db)]) -> None:
+def reset_password(
+    request: Request, body: PasswordReset, db: Annotated[Session, Depends(get_db)]
+) -> None:
     reset_token = db.scalar(
         select(PasswordResetToken).where(
             PasswordResetToken.token_hash == hash_session_token(body.token)
@@ -112,3 +140,20 @@ def reset_password(request: Request, body: PasswordReset, db: Annotated[Session,
     user.password_hash = hash_password(body.new_password)
     db.delete(reset_token)
     db.commit()
+
+
+# this guy is for someone requesting a password reset
+@router.post("/forgot-password", status_code=204)
+@limiter.limit("3/minute")
+def forgot_password(
+    request: Request,
+    body: ForgotPassword,
+    background_tasks: BackgroundTasks,
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    user = db.scalar(select(User).where(User.email == body.email))
+    if user is None:
+        return
+    token = create_password_reset_token(db, user)
+    db.commit()
+    background_tasks.add_task(send_password_reset_email, user.email, token)

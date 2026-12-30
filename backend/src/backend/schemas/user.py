@@ -28,3 +28,6 @@ class UserResponse(BaseModel):
 class PasswordReset(BaseModel):
     token: str
     new_password: Annotated[str, StringConstraints(min_length=8)]
+
+class ForgotPassword(BaseModel):
+    email: Annotated[EmailStr, StringConstraints(to_lower=True)]
