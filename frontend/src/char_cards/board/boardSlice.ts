@@ -76,7 +76,7 @@ const boardSlice = createSlice({
           id: nanoid(),
           kind,
           compact: false,
-          content: cardKinds[kind].blank(),
+          content: cardKinds[kind].cardContent(),
         } as Card;
         return { payload: { columnId, card } };
       },

@@ -1,15 +1,19 @@
-import type { Character, Monster } from "../components/interfaces";
+import type { Character, EmptyCard, Monster } from "../components/interfaces";
 
 // Card types: what "Add card" offers and what a new card starts with.
-export type CardContentByKind = { char: Character; mons: Monster };
+export type CardContentByKind = {
+  char: Character;
+  mons: Monster;
+  empty: EmptyCard;
+};
 export type CardKind = keyof CardContentByKind;
 
 export const cardKinds: {
-  [K in CardKind]: { label: string; blank: () => CardContentByKind[K] };
+  [K in CardKind]: { label: string; cardContent: () => CardContentByKind[K] };
 } = {
   char: {
     label: "Character",
-    blank: () => ({
+    cardContent: () => ({
       name: "New Character",
       health: 0,
       attack: [],
@@ -28,11 +32,12 @@ export const cardKinds: {
       prof: "",
       spellSave: 0,
       spellAttack: 0,
+      customFields: [],
     }),
   },
   mons: {
     label: "Monster",
-    blank: () => ({
+    cardContent: () => ({
       name: "New Monster",
       health: 0,
       attack: [],
@@ -43,6 +48,14 @@ export const cardKinds: {
       other: [],
       spellSave: 0,
       spellAttack: 0,
+      customFields: [],
+    }),
+  },
+  empty: {
+    label: "Custom",
+    cardContent: () => ({
+      name: "New Card",
+      customFields: [],
     }),
   },
 };
